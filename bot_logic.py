@@ -85,9 +85,9 @@ def _construir_mensaje_bienvenida(nombre):
         "💳 Métodos de pago rápidos y seguros"
         "</blockquote>\n\n"
         "📲 <b>Ver mis datos / pantallas:</b> Tus accesos y fechas\n"
-        "🔑 <b>Solicitar Código:</b> Código de inicio al instante\n"
-        "🔄 <b>Renovar (+30 días):</b> Extiende tu servicio\n"
         "🛒 <b>Comprar Pantalla:</b> Servicios disponibles\n"
+        "🔄 <b>Renovar (+30 días):</b> Extiende tu servicio\n"
+        "🔑 <b>Solicitar Código:</b> Código de inicio al instante\n"
         "💬 <b>Soporte / Pagos:</b> Obtener ayuda\n\n"
         "¡Elige una opción abajo para continuar! 👇🏻"
     )
