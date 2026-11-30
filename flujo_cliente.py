@@ -202,7 +202,7 @@ def iniciar_proceso_pago_con_descuento(chat_id, str_chat_id, nombre, username, s
         f"💵 <b>Monto a Pagar:</b> <code>{precio_usd:.2f} USDT</code>\n"
         f"📈 <b>Tasa del día:</b> <code>{_esc_html(tasa_usdt)} Bs</code>\n"
         f"💰 <b>Total en Bolívares:</b> <code>{_esc_html(monto_bs)} Bs</code>\n\n"
-        f"📲 <b>Datos de Pago Móvil (Toca para copiar):</b>\n"
+        f"📲 <b>Pago Móvil (Toca para copiar):</b>\n"
         f"• <b>Banco:</b> {_esc_html(PAGO_MOVIL_BANCO)}\n"
         f"• <b>Cédula:</b> <code>{_esc_html(PAGO_MOVIL_CEDULA)}</code>\n"
         f"• <b>Teléfono:</b> <code>{_esc_html(PAGO_MOVIL_TELEFONO)}</code>\n\n"
