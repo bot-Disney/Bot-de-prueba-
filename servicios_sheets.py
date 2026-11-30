@@ -41,14 +41,14 @@ def existen_cupones_activos():
         spreadsheet = sheet_principal.spreadsheet
         sheet_cupones = spreadsheet.worksheet("Cupones")
         registros = sheet_cupones.get_all_records()
-        
+
         ahora = obtener_hora_venezuela().replace(tzinfo=None)
         for row in registros:
             estado = safe_get(row, "Estado", "Activo").lower()
             if estado == "activo":
                 fecha_creacion_str = safe_get(row, "Fecha de Creacion", "")
                 duracion_horas_str = safe_get(row, "Duracion (Horas)", "0")
-                
+
                 expirado = False
                 if fecha_creacion_str and str(duracion_horas_str).strip().isdigit():
                     duracion_horas = int(str(duracion_horas_str).strip())
@@ -63,7 +63,7 @@ def existen_cupones_activos():
                                 continue
                 if expirado:
                     continue
-                
+
                 usos_max = int(safe_get(row, "Usos Maximos", "999999"))
                 veces_usado = int(safe_get(row, "Veces Usado", "0"))
                 if veces_usado < usos_max:
@@ -78,7 +78,7 @@ def validar_y_consumir_cupon(codigo_ingresado):
         try:
             sheet_principal = conectar_sheets()
             spreadsheet = sheet_principal.spreadsheet
-            
+
             try:
                 sheet_cupones = spreadsheet.worksheet("Cupones")
             except Exception:
@@ -89,7 +89,7 @@ def validar_y_consumir_cupon(codigo_ingresado):
 
             for idx, row in enumerate(registros, start=2):
                 codigo_db = safe_get(row, "Codigo", "").upper()
-                
+
                 if codigo_db == codigo_ingresado.upper():
                     estado = safe_get(row, "Estado", "Activo").lower()
                     if estado != "activo":
@@ -98,13 +98,13 @@ def validar_y_consumir_cupon(codigo_ingresado):
                     fecha_creacion_str = safe_get(row, "Fecha de Creacion", "")
                     duracion_horas_str = str(safe_get(row, "Duracion (Horas)", "0")).strip()
                     duracion_horas = int(duracion_horas_str) if duracion_horas_str.isdigit() else 0
-                    
+
                     if fecha_creacion_str and duracion_horas > 0:
                         for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d"):
                             try:
                                 fecha_creacion = datetime.datetime.strptime(fecha_creacion_str, fmt)
                                 fecha_expiracion = fecha_creacion + datetime.timedelta(hours=duracion_horas)
-                                
+
                                 if ahora > fecha_expiracion:
                                     sheet_cupones.update_cell(idx, 8, "Expirado")
                                     return False, "⏳ ¡Este cupón relámpago ya expiró!"
@@ -145,7 +145,7 @@ def guardar_nuevo_cupon_sheet(chat_id, sesion_c, enviar_msg_cb):
     try:
         sheet_principal = conectar_sheets()
         spreadsheet = sheet_principal.spreadsheet
-        
+
         try:
             sheet_cupones = spreadsheet.worksheet("Cupones")
         except Exception:
@@ -203,14 +203,15 @@ def guardar_nuevo_cupon_sheet(chat_id, sesion_c, enviar_msg_cb):
         })
 
 
-def obtener_pin_asignado_cliente(correo_cuenta, nombre_perfil):
+def obtener_pin_asignado_cliente(correo_cuenta, nombre_perfil, registros_cuentas=None):
     if not correo_cuenta or "pendiente" in correo_cuenta.lower() or "asignar" in correo_cuenta.lower():
         return "N/A"
     try:
-        sheet_principal = conectar_sheets()
-        spreadsheet = sheet_principal.spreadsheet
-        sheet_cuentas = spreadsheet.worksheet("Cuentas")
-        registros = sheet_cuentas.get_all_records()
+        if registros_cuentas is None:
+            sheet_principal = conectar_sheets()
+            spreadsheet = sheet_principal.spreadsheet
+            sheet_cuentas = spreadsheet.worksheet("Cuentas")
+            registros_cuentas = sheet_cuentas.get_all_records()
 
         num_perfil_limpio = "Perfil 1"
         for n in range(1, 10):
@@ -218,7 +219,7 @@ def obtener_pin_asignado_cliente(correo_cuenta, nombre_perfil):
                 num_perfil_limpio = f"Perfil {n}"
                 break
 
-        for c in registros:
+        for c in registros_cuentas:
             correo_c = safe_get(c, "Correo (Usuario)", safe_get(c, "Correo", ""))
             if correo_c.lower() == correo_cuenta.lower():
                 pins_texto = safe_get(c, "PINs de Perfiles", "")
@@ -233,14 +234,17 @@ def obtener_pin_asignado_cliente(correo_cuenta, nombre_perfil):
         return "S/N"
 
 
-def _liberar_cupo_cuenta(sheet_principal, correo_a_liberar):
+def _liberar_cupo_cuenta(sheet_principal, correo_a_liberar, sheet_cuentas=None, registros_cuentas=None):
     """Resta 1 perfil ocupado en la hoja Cuentas y reactiva si estaba Llena."""
     if not correo_a_liberar or "pendiente" in correo_a_liberar.lower() or "asignar" in correo_a_liberar.lower():
         return
     try:
-        spreadsheet = sheet_principal.spreadsheet
-        sheet_cuentas = spreadsheet.worksheet("Cuentas")
-        registros_cuentas = sheet_cuentas.get_all_records()
+        if sheet_cuentas is None:
+            spreadsheet = sheet_principal.spreadsheet
+            sheet_cuentas = spreadsheet.worksheet("Cuentas")
+        if registros_cuentas is None:
+            registros_cuentas = sheet_cuentas.get_all_records()
+
         for idx_c, c_row in enumerate(registros_cuentas, start=2):
             correo_cta = safe_get(c_row, "Correo (Usuario)", safe_get(c_row, "Correo", ""))
             if correo_cta.lower() == correo_a_liberar.lower():
@@ -268,41 +272,56 @@ def limpiar_fila_cancelada_o_renovacion(row_idx, chat_id_respaldo=None):
         try:
             sheet_principal = conectar_sheets()
             filas_a_revisar = set()
+            registros_cache = None
 
             if row_idx and isinstance(row_idx, int) and row_idx >= 2:
                 filas_a_revisar.add(row_idx)
 
             if chat_id_respaldo:
                 id_limpio = normalizar_id(chat_id_respaldo)
-                registros = sheet_principal.get_all_records()
-                for idx, r in enumerate(registros, start=2):
+                registros_cache = sheet_principal.get_all_records()
+                for idx, r in enumerate(registros_cache, start=2):
                     if normalizar_id(safe_get(r, "Telegram_ID", "")) == id_limpio:
                         if "pendiente" in safe_get(r, "Estado", "").lower():
                             filas_a_revisar.add(idx)
 
-            # Procesamos de abajo hacia arriba para que al borrar filas no se corran los índices superiores
-            for r_idx in sorted(filas_a_revisar, reverse=True):
-                fila_datos = sheet_principal.row_values(r_idx)
-                if len(fila_datos) < 6:
-                    continue
+            sheet_cuentas = None
+            registros_cuentas = None
 
-                estado_actual = str(fila_datos[5]).strip().lower()
-                vencimiento_actual = str(fila_datos[4]).strip()
+            for r_idx in sorted(filas_a_revisar, reverse=True):
+                if registros_cache is not None and (r_idx - 2) < len(registros_cache):
+                    fila_obj = registros_cache[r_idx - 2]
+                    estado_actual = safe_get(fila_obj, "Estado", "").strip().lower()
+                    vencimiento_actual = safe_get(fila_obj, "Vencimiento", "").strip()
+                    correo_a_liberar = safe_get(fila_obj, "Cuenta", "").strip()
+                else:
+                    fila_datos = sheet_principal.row_values(r_idx)
+                    if len(fila_datos) < 6:
+                        continue
+                    estado_actual = str(fila_datos[5]).strip().lower()
+                    vencimiento_actual = str(fila_datos[4]).strip()
+                    correo_a_liberar = str(fila_datos[2]).strip()
 
                 if "pendiente" in estado_actual:
                     if es_fecha_vencimiento_valida(vencimiento_actual):
                         sheet_principal.update_cell(r_idx, 6, "Activo")
                         print(f"Renovación cancelada en fila {r_idx}. Estado restaurado a Activo.")
                     else:
-                        correo_a_liberar = str(fila_datos[2]).strip()
-                        _liberar_cupo_cuenta(sheet_principal, correo_a_liberar)
+                        if sheet_cuentas is None:
+                            try:
+                                sheet_cuentas = sheet_principal.spreadsheet.worksheet("Cuentas")
+                                registros_cuentas = sheet_cuentas.get_all_records()
+                            except Exception:
+                                sheet_cuentas = False
+                        if sheet_cuentas:
+                            _liberar_cupo_cuenta(sheet_principal, correo_a_liberar, sheet_cuentas, registros_cuentas)
                         sheet_principal.delete_rows(r_idx)
                         print(f"Fila nueva {r_idx} eliminada y cupo liberado por cancelación.")
         except Exception as e:
             print(f"Error en limpieza segura de fila: {e}")
 
 
-def limpiar_ordenes_nuevas_expiradas(minutos_limite=30):
+def limpiar_ordenes_nuevas_expiradas(minutos_limite=30, sheet_principal=None, registros_cache=None):
     """
     Depura automáticamente compras NUEVAS que quedaron congeladas en 'Pendiente Pago'
     por más de `minutos_limite` minutos, liberando su cupo en Cuentas.
@@ -310,9 +329,13 @@ def limpiar_ordenes_nuevas_expiradas(minutos_limite=30):
     """
     with candado_operaciones:
         try:
-            sheet_principal = conectar_sheets()
-            registros = sheet_principal.get_all_records()
+            if sheet_principal is None:
+                sheet_principal = conectar_sheets()
+            registros = registros_cache if registros_cache is not None else sheet_principal.get_all_records()
             ahora_local = obtener_hora_venezuela().replace(tzinfo=None)
+
+            sheet_cuentas = None
+            registros_cuentas = None
 
             for idx in range(len(registros) + 1, 1, -1):
                 row = registros[idx - 2]
@@ -321,18 +344,24 @@ def limpiar_ordenes_nuevas_expiradas(minutos_limite=30):
                     continue
 
                 venc_o_ts = safe_get(row, "Vencimiento", "").strip()
-                # Si es fecha de vencimiento real (10 chars), es renovación -> no tocar
                 if es_fecha_vencimiento_valida(venc_o_ts):
                     continue
 
-                # Si tiene timestamp de orden (YYYY-MM-DD HH:MM:SS), verificar si venció el tiempo
                 if venc_o_ts:
                     try:
                         hora_orden = datetime.datetime.strptime(venc_o_ts, "%Y-%m-%d %H:%M:%S")
                         if (ahora_local - hora_orden).total_seconds() / 60 > minutos_limite:
                             correo_a_liberar = safe_get(row, "Cuenta", "")
-                            _liberar_cupo_cuenta(sheet_principal, correo_a_liberar)
+                            if sheet_cuentas is None:
+                                try:
+                                    sheet_cuentas = sheet_principal.spreadsheet.worksheet("Cuentas")
+                                    registros_cuentas = sheet_cuentas.get_all_records()
+                                except Exception:
+                                    sheet_cuentas = False
+                            if sheet_cuentas:
+                                _liberar_cupo_cuenta(sheet_principal, correo_a_liberar, sheet_cuentas, registros_cuentas)
                             sheet_principal.delete_rows(idx)
+                            registros.pop(idx - 2)
                             print(f"🧹 Orden nueva expirada (> {minutos_limite}m) eliminada en fila {idx}.")
                     except ValueError:
                         continue
@@ -360,19 +389,20 @@ def rechazar_pago_seguro(row_idx):
         return f"Error al procesar el rechazo: {e}"
 
 
-def obtener_primer_perfil_disponible(sheet, servicio_solicitado, correo_asignado):
+def obtener_primer_perfil_disponible(sheet, servicio_solicitado, correo_asignado, registros=None):
     try:
         es_netflix = "netflix" in servicio_solicitado.lower()
         limite_maximo = 5 if es_netflix else 7
 
-        registros = sheet.get_all_records()
+        if registros is None:
+            registros = sheet.get_all_records()
         perfiles_ocupados_en_cuenta = set()
 
         for r in registros:
             srv = safe_get(r, "Servicio", "").lower()
             cta = safe_get(r, "Cuenta", "").lower()
             pnt = safe_get(r, "Pantalla", "").lower()
-            
+
             if servicio_solicitado.lower() in srv and cta == correo_asignado.lower():
                 for num in range(1, limite_maximo + 1):
                     if f"perfil {num}" in pnt:
@@ -388,21 +418,23 @@ def obtener_primer_perfil_disponible(sheet, servicio_solicitado, correo_asignado
         return "Perfil 1"
 
 
-def asignar_correo_desde_stock(sheet_principal, servicio_solicitado, chat_id="", nombre_cliente="", enviar_mensaje_callback=None):
+def asignar_correo_desde_stock(sheet_principal, servicio_solicitado, chat_id="", nombre_cliente="", enviar_mensaje_callback=None, sheet_cuentas=None, registros_cuentas=None):
     with candado_operaciones:
         try:
-            spreadsheet = sheet_principal.spreadsheet
-            try:
-                sheet_cuentas = spreadsheet.worksheet("Cuentas")
-            except Exception:
-                return "Por Asignar"
+            if sheet_cuentas is None:
+                spreadsheet = sheet_principal.spreadsheet
+                try:
+                    sheet_cuentas = spreadsheet.worksheet("Cuentas")
+                except Exception:
+                    return "Por Asignar"
 
-            registros_cuentas = sheet_cuentas.get_all_records()
-            
+            if registros_cuentas is None:
+                registros_cuentas = sheet_cuentas.get_all_records()
+
             for idx_c, cuenta_row in enumerate(registros_cuentas, start=2):
                 srv_cuenta = safe_get(cuenta_row, "Servicio", "").lower()
                 estado_cuenta = safe_get(cuenta_row, "Estado", "").lower()
-                
+
                 if servicio_solicitado.lower() in srv_cuenta and estado_cuenta == "activa":
                     try:
                         limite_defecto = 5 if "netflix" in servicio_solicitado.lower() else 7
@@ -414,10 +446,10 @@ def asignar_correo_desde_stock(sheet_principal, servicio_solicitado, chat_id="",
 
                     if ocupados < capacidad:
                         correo_encontrado = safe_get(cuenta_row, "Correo (Usuario)", safe_get(cuenta_row, "Correo", ""))
-                        
+
                         nuevos_ocupados = ocupados + 1
                         sheet_cuentas.update_cell(idx_c, 5, nuevos_ocupados)
-                        
+
                         if nuevos_ocupados >= capacidad:
                             sheet_cuentas.update_cell(idx_c, 6, "Llena")
                             if ADMIN_ID and enviar_mensaje_callback:
@@ -430,9 +462,9 @@ def asignar_correo_desde_stock(sheet_principal, servicio_solicitado, chat_id="",
                                     enviar_mensaje_callback(int(ADMIN_ID), alerta_stock)
                                 except Exception:
                                     pass
-                            
+
                         return correo_encontrado
-                        
+
             if ADMIN_ID and enviar_mensaje_callback:
                 alerta_sin_stock = (
                     f"🚨 *¡COMPRA CON STOCK AGOTADO (LISTA DE ESPERA)!* 🚨\n\n"
@@ -456,7 +488,7 @@ def procesar_asignacion_stock_masivo(enviar_msg_cb):
     try:
         sheet_principal = conectar_sheets()
         spreadsheet = sheet_principal.spreadsheet
-        
+
         try:
             sheet_cuentas = spreadsheet.worksheet("Cuentas")
         except Exception:
@@ -464,25 +496,25 @@ def procesar_asignacion_stock_masivo(enviar_msg_cb):
 
         registros_clientes = sheet_principal.get_all_records()
         registros_cuentas = sheet_cuentas.get_all_records()
-        
+
         asignados_count = 0
 
         for idx_cli, cli_row in enumerate(registros_clientes, start=2):
             cuenta_actual = safe_get(cli_row, "Cuenta", "")
-            
+
             if "pendiente de stock" in cuenta_actual.lower():
                 servicio_cli = safe_get(cli_row, "Servicio", "Disney+")
                 tid_cliente = safe_get(cli_row, "Telegram_ID", "")
                 nombre_cliente = safe_get(cli_row, "Nombre", "Cliente")
                 estado_cli = safe_get(cli_row, "Estado", "").lower()
-                
+
                 cuenta_encontrada = None
                 idx_cuenta_encontrada = None
-                
+
                 for idx_c, cuenta_row in enumerate(registros_cuentas, start=2):
                     srv_cuenta = safe_get(cuenta_row, "Servicio", "").lower()
                     estado_cuenta = safe_get(cuenta_row, "Estado", "").lower()
-                    
+
                     if servicio_cli.lower() in srv_cuenta and estado_cuenta == "activa":
                         try:
                             limite_defecto = 5 if "netflix" in servicio_cli.lower() else 7
@@ -496,22 +528,26 @@ def procesar_asignacion_stock_masivo(enviar_msg_cb):
                             cuenta_encontrada = safe_get(cuenta_row, "Correo (Usuario)", safe_get(cuenta_row, "Correo", ""))
                             idx_cuenta_encontrada = idx_c
                             break
-                
+
                 if cuenta_encontrada and idx_cuenta_encontrada:
-                    perfil_correcto = obtener_primer_perfil_disponible(sheet_principal, servicio_cli, cuenta_encontrada)
-                    
+                    perfil_correcto = obtener_primer_perfil_disponible(
+                        sheet_principal, servicio_cli, cuenta_encontrada, registros=registros_clientes
+                    )
+
                     sheet_principal.update_cell(idx_cli, 3, cuenta_encontrada)
                     sheet_principal.update_cell(idx_cli, 4, perfil_correcto)
-                    
+                    registros_clientes[idx_cli - 2]["Cuenta"] = cuenta_encontrada
+                    registros_clientes[idx_cli - 2]["Pantalla"] = perfil_correcto
+
                     fila_c_actual = sheet_cuentas.row_values(idx_cuenta_encontrada)
                     try:
                         ocupados_actuales = int(fila_c_actual[4])
                     except (IndexError, ValueError):
                         ocupados_actuales = 0
-                        
+
                     nuevos_ocupados = ocupados_actuales + 1
                     sheet_cuentas.update_cell(idx_cuenta_encontrada, 5, nuevos_ocupados)
-                    
+
                     limite_defecto = 5 if "netflix" in servicio_cli.lower() else 7
                     capacidad_total = int(fila_c_actual[3]) if len(fila_c_actual) > 3 and fila_c_actual[3].isdigit() else limite_defecto
                     if nuevos_ocupados >= capacidad_total:
@@ -520,7 +556,9 @@ def procesar_asignacion_stock_masivo(enviar_msg_cb):
                     if tid_cliente and enviar_msg_cb and estado_cli == "activo":
                         try:
                             primer_nombre = nombre_cliente.split()[0] if nombre_cliente else "Cliente"
-                            pin_asignado = obtener_pin_asignado_cliente(cuenta_encontrada, perfil_correcto)
+                            pin_asignado = obtener_pin_asignado_cliente(
+                                cuenta_encontrada, perfil_correcto, registros_cuentas=registros_cuentas
+                            )
                             aviso_tv_especial = (
                                 "\n\n📺 *Nota para Smart TVs (como Damasco u otros):*\n"
                                 "Si tu televisor no muestra código numérico de 4 dígitos y te pide aprobar por correo, "
@@ -571,9 +609,10 @@ def obtener_suscripciones_por_id(chat_id):
 
 def crear_nueva_fila_pendiente(str_chat_id, nombre, username="", servicio="Disney", enviar_mensaje_cb=None):
     try:
-        limpiar_ordenes_nuevas_expiradas(30)
         sheet = conectar_sheets()
         registros = sheet.get_all_records()
+        limpiar_ordenes_nuevas_expiradas(30, sheet_principal=sheet, registros_cache=registros)
+
         nombre_completo = f"{nombre} (@{username})" if username else nombre
         id_limpio = normalizar_id(str_chat_id)
 
@@ -581,15 +620,29 @@ def crear_nueva_fila_pendiente(str_chat_id, nombre, username="", servicio="Disne
             tid = normalizar_id(safe_get(r, "Telegram_ID", ""))
             estado = safe_get(r, "Estado", "").lower()
             srv = safe_get(r, "Servicio", "").lower()
-            
+
             if tid == id_limpio and "pendiente" in estado and servicio.lower() in srv:
                 return idx
 
-        correo_asignado = asignar_correo_desde_stock(sheet, servicio, id_limpio, nombre_completo, enviar_mensaje_cb)
-        perfil_asignado = obtener_primer_perfil_disponible(sheet, servicio, correo_asignado)
-        
+        sheet_cuentas = None
+        registros_cuentas = None
+        try:
+            sheet_cuentas = sheet.spreadsheet.worksheet("Cuentas")
+            registros_cuentas = sheet_cuentas.get_all_records()
+        except Exception:
+            sheet_cuentas = None
+
+        correo_asignado = asignar_correo_desde_stock(
+            sheet, servicio, id_limpio, nombre_completo, enviar_mensaje_cb,
+            sheet_cuentas=sheet_cuentas, registros_cuentas=registros_cuentas
+        )
+        perfil_asignado = obtener_primer_perfil_disponible(
+            sheet, servicio, correo_asignado, registros=registros
+        )
+
+        nueva_fila_idx = len(registros) + 2
         sheet.append_row([id_limpio, nombre_completo, correo_asignado, perfil_asignado, "", "Pendiente Pago", servicio])
-        return len(sheet.get_all_records()) + 1
+        return nueva_fila_idx
     except Exception as e:
         print(f"Error creando fila nueva: {e}")
         return 2
@@ -606,9 +659,9 @@ def verificar_cliente_activo(chat_id):
 
 def obtener_clientes_pendientes():
     try:
-        limpiar_ordenes_nuevas_expiradas(30)
         sheet = conectar_sheets()
         registros = sheet.get_all_records()
+        limpiar_ordenes_nuevas_expiradas(30, sheet_principal=sheet, registros_cache=registros)
         pendientes = []
         for idx, row in enumerate(registros, start=2):
             estado = safe_get(row, "Estado", "").lower()
@@ -636,10 +689,13 @@ def obtener_clientes_activos_general():
         return []
 
 
-def obtener_suscripciones_vencidas():
+def obtener_suscripciones_vencidas(registros_cache=None):
     try:
-        sheet = conectar_sheets()
-        registros = sheet.get_all_records()
+        if registros_cache is None:
+            sheet = conectar_sheets()
+            registros = sheet.get_all_records()
+        else:
+            registros = registros_cache
         vencidos = []
         hoy = obtener_hora_venezuela().date()
 
@@ -726,12 +782,27 @@ def aprobar_suscripcion_sheet(row_idx):
 
             if tiempo_expirado:
                 print(f"⚠️ La orden de la fila {row_idx} superó los 30 minutos. Reasignando pantalla fresca...")
-                _liberar_cupo_cuenta(sheet, cuenta_fila)
+                sheet_cuentas = None
+                registros_cuentas = None
+                try:
+                    sheet_cuentas = sheet.spreadsheet.worksheet("Cuentas")
+                    registros_cuentas = sheet_cuentas.get_all_records()
+                except Exception:
+                    sheet_cuentas = None
 
-                correo_fresco = asignar_correo_desde_stock(sheet, servicio_fila, tid_cliente, nombre_cliente)
+                if sheet_cuentas:
+                    _liberar_cupo_cuenta(sheet, cuenta_fila, sheet_cuentas, registros_cuentas)
+                    registros_cuentas = sheet_cuentas.get_all_records()
+
+                correo_fresco = asignar_correo_desde_stock(
+                    sheet, servicio_fila, tid_cliente, nombre_cliente,
+                    sheet_cuentas=sheet_cuentas, registros_cuentas=registros_cuentas
+                )
                 if correo_fresco and "pendiente" not in correo_fresco.lower():
                     cuenta_fila = correo_fresco
-                    perfil_asignado = obtener_primer_perfil_disponible(sheet, servicio_fila, cuenta_fila)
+                    perfil_asignado = obtener_primer_perfil_disponible(
+                        sheet, servicio_fila, cuenta_fila, registros=registros
+                    )
                     sheet.update_cell(row_idx, 3, cuenta_fila)
                     sheet.update_cell(row_idx, 4, perfil_asignado)
                 else:
@@ -745,10 +816,10 @@ def aprobar_suscripcion_sheet(row_idx):
             fecha_base = hoy
 
         nueva_fecha = (fecha_base + datetime.timedelta(days=30)).strftime("%Y-%m-%d")
-        
+
         sheet.update_cell(row_idx, 5, nueva_fecha)
         sheet.update_cell(row_idx, 6, "Activo")
-        
+
         return True, tid_cliente, False, nombre_cliente, servicio_fila, perfil_asignado, tipo_operacion, cuenta_fila
     except Exception as e:
         print(f"Error aprobando suscripción: {e}")
@@ -803,13 +874,13 @@ def verificar_alerta_vencimiento(vencimiento_str, estado_str):
 
 def generar_reporte_admin():
     try:
-        limpiar_ordenes_nuevas_expiradas(30)
         sheet = conectar_sheets()
         registros = sheet.get_all_records()
+        limpiar_ordenes_nuevas_expiradas(30, sheet_principal=sheet, registros_cache=registros)
         activas = sum(1 for r in registros if safe_get(r, "Estado", "").lower() == "activo")
         pendientes = sum(1 for r in registros if "pendiente" in safe_get(r, "Estado", "").lower())
         en_espera_stock = sum(1 for r in registros if "pendiente de stock" in safe_get(r, "Cuenta", "").lower())
-        vencidos_total = len(obtener_suscripciones_vencidas())
+        vencidos_total = len(obtener_suscripciones_vencidas(registros_cache=registros))
         unicos = len(set(safe_get(r, "Telegram_ID", "") for r in registros if safe_get(r, "Telegram_ID", "")))
         return (
             "📊 *PANEL DE CONTROL INDUSTRIAL*\n\n"
@@ -826,11 +897,11 @@ def generar_reporte_admin():
 
 def generar_resumen_completo_negocio():
     try:
-        limpiar_ordenes_nuevas_expiradas(30)
         sheet_principal = conectar_sheets()
         spreadsheet = sheet_principal.spreadsheet
-        
+
         registros_clientes = sheet_principal.get_all_records()
+        limpiar_ordenes_nuevas_expiradas(30, sheet_principal=sheet_principal, registros_cache=registros_clientes)
         total_pantallas = len(registros_clientes)
         activas_cli = sum(1 for r in registros_clientes if safe_get(r, "Estado", "").lower() == "activo")
         pendientes_pago = sum(1 for r in registros_clientes if "pendiente" in safe_get(r, "Estado", "").lower())
@@ -856,14 +927,14 @@ def generar_resumen_completo_negocio():
                     cuentas_activas_stock += 1
                 elif est_c == "llena":
                     cuentas_llenas_stock += 1
-                
+
                 try:
                     cap = int(safe_get(c, "Capacidad Total", "5"))
                     ocu = int(safe_get(c, "Perfiles Ocupados", "0"))
                 except ValueError:
                     cap = 5
                     ocu = 0
-                
+
                 capacidad_total_perfiles += cap
                 perfiles_totales_ocupados += ocu
         except Exception:
