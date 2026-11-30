@@ -206,8 +206,10 @@ def iniciar_proceso_pago_con_descuento(chat_id, str_chat_id, nombre, username, s
         f"• <b>Banco:</b> {_esc_html(PAGO_MOVIL_BANCO)}\n"
         f"• <b>Cédula:</b> <code>{_esc_html(PAGO_MOVIL_CEDULA)}</code>\n"
         f"• <b>Teléfono:</b> <code>{_esc_html(PAGO_MOVIL_TELEFONO)}</code>\n\n"
+        "<blockquote>"
         "⚡ <b>Entrega INMEDIATA</b> después de verificación del pago\n"
-        "🛡️ <b>Garantía por 30 días</b> • Recibirás tu correo, perfil y PIN aquí mismo\n\n"
+        "🛡️ <b>Garantía por 30 días</b> • Recibirás tu correo, perfil y PIN aquí mismo"
+        "</blockquote>\n\n"
         "━━━━━━━━━━━━━━━━━━━━━\n"
         "📸 <b>PASO FINAL:</b> Realiza el pago y <b>envía tu captura o referencia por este mismo chat</b>."
     )
