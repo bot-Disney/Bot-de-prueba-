@@ -1806,9 +1806,7 @@ def procesar_mensaje_bot(chat_id, texto, nombre, username, enviar_mensaje_callba
         from config_y_estado import PRECIO_DISNEY_USD, PRECIO_NETFLIX_USD
         mensaje = (
             "🛒 <b>COMPRAR NUEVA PANTALLA</b>\n\n"
-            "¿Qué plataforma deseas comprar como nueva pantalla?\n\n"
-            f"• {icono_servicio_html('Disney+')} <b>Disney+:</b> <code>${PRECIO_DISNEY_USD:.2f} USDT</code>\n"
-            f"• {icono_servicio_html('Netflix')} <b>Netflix:</b> <code>${PRECIO_NETFLIX_USD:.2f} USDT</code>"
+            "Selecciona la plataforma que deseas adquirir:"
         )
         teclado_servicios = {
             "inline_keyboard": [
