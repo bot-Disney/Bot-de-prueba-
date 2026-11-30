@@ -25,6 +25,16 @@ from servicios_sheets import (
 )
 
 
+def _esc_html(valor):
+    """Escapa caracteres especiales para que no rompan el modo HTML de Telegram."""
+    return (
+        str(valor if valor is not None else "")
+        .replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+    )
+
+
 def ejecutar_busqueda_otp(chat_id, str_chat_id, servicio, message_id, enviar_cb, editar_cb, es_cb):
     ahora = time.time()
     if str_chat_id not in control_intentos_otp:
@@ -38,7 +48,10 @@ def ejecutar_busqueda_otp(chat_id, str_chat_id, servicio, message_id, enviar_cb,
         transcurrido = ahora - datos_usuario["ultimo_tiempo"]
         if transcurrido < COOLDOWN_SEGUNDOS:
             restante = int(COOLDOWN_SEGUNDOS - transcurrido)
-            mensaje = f"⏳ *LÍMITE ALCANZADO*\n\nEspera *{restante // 60}m {restante % 60}s* antes de pedir otro código."
+            mensaje = (
+                "⏳ <b>LÍMITE ALCANZADO</b>\n\n"
+                f"Espera <b>{restante // 60}m {restante % 60}s</b> antes de pedir otro código."
+            )
             teclado = get_back_keyboard()
             if es_cb and editar_cb:
                 editar_cb(chat_id, message_id, mensaje, teclado)
@@ -52,7 +65,7 @@ def ejecutar_busqueda_otp(chat_id, str_chat_id, servicio, message_id, enviar_cb,
     es_netflix = "netflix" in servicio
     nombre_plataforma = "Netflix" if es_netflix else "Disney+"
 
-    msg_espera = f"🔍 Buscando código reciente en el correo de *{nombre_plataforma}*, un momento..."
+    msg_espera = f"🔍 Buscando código reciente en el correo de <b>{_esc_html(nombre_plataforma)}</b>, un momento..."
     if es_cb and editar_cb:
         editar_cb(chat_id, message_id, msg_espera, get_back_keyboard())
     else:
@@ -61,9 +74,16 @@ def ejecutar_busqueda_otp(chat_id, str_chat_id, servicio, message_id, enviar_cb,
     codigo = obtener_ultimo_codigo_netflix() if es_netflix else obtener_ultimo_codigo_disney()
 
     if codigo:
-        mensaje = f"🔑 *Tu código de acceso de {nombre_plataforma} es:*\n\n`{codigo}`\n\n_(Cópialo e ingrésalo en tu pantalla)_"
+        mensaje = (
+            f"🔑 <b>Tu código de acceso de {_esc_html(nombre_plataforma)} es:</b>\n\n"
+            f"<code>{_esc_html(codigo)}</code>\n\n"
+            "<i>(Tócalo para copiarlo e ingrésalo en tu pantalla)</i>"
+        )
     else:
-        mensaje = f"⚠️ No se encontraron códigos recientes de *{nombre_plataforma}*. Asegúrate de haberlo solicitado en tu TV hace unos segundos e intenta de nuevo."
+        mensaje = (
+            f"⚠️ No se encontraron códigos recientes de <b>{_esc_html(nombre_plataforma)}</b>. "
+            "Asegúrate de haberlo solicitado en tu TV hace unos segundos e intenta de nuevo."
+        )
 
     teclado = get_back_keyboard()
     if es_cb and editar_cb:
@@ -91,13 +111,13 @@ def registrar_intento_sospechoso_otp(chat_id, nombre, username, enviar_mensaje_c
     registro["contador"] += 1
     
     if registro["contador"] >= 3 and ADMIN_ID and enviar_mensaje_cb:
-        nombre_completo = f"{nombre} (@{username})" if username else nombre
+        usuario_txt = f" (@{_esc_html(username)})" if username else ""
         alerta_anomalia = (
-            "🚨 *¡ALERTA DE COMPORTAMIENTO SOSPECHOSO!* 🚨\n\n"
-            f"• *Usuario:* {nombre_completo}\n"
-            f"• *Telegram ID:* `{str_chat_id}`\n"
-            f"• *Incidente:* Ha intentado solicitar códigos de acceso múltiples veces sin tener una suscripción activa o con cuenta vencida.\n\n"
-            "💡 Es posible que este usuario esté intentando acceder sin pagar o buscando filtrar accesos. Puedes buscar su ID en `/admin` para verificarlo."
+            "🚨 <b>¡ALERTA DE COMPORTAMIENTO SOSPECHOSO!</b> 🚨\n\n"
+            f"• <b>Usuario:</b> {_esc_html(nombre)}{usuario_txt}\n"
+            f"• <b>Telegram ID:</b> <code>{_esc_html(str_chat_id)}</code>\n"
+            "• <b>Incidente:</b> Ha intentado solicitar códigos de acceso múltiples veces sin tener una suscripción activa o con cuenta vencida.\n\n"
+            "💡 Es posible que este usuario esté intentando acceder sin pagar o buscando filtrar accesos. Puedes buscar su ID en <code>/admin</code> para verificarlo."
         )
         try:
             enviar_mensaje_cb(int(ADMIN_ID), alerta_anomalia)
@@ -125,11 +145,11 @@ def iniciar_proceso_pago_con_descuento(chat_id, str_chat_id, nombre, username, s
 
         if tipo_desc.lower() == "fijo":
             precio_usd = max(0.50, precio_base - valor_desc)
-            texto_descuento_nota = f"🎟️ *Cupón aplicado:* `{codigo_usado_str}` (-${valor_desc:.2f} USD)\n"
+            texto_descuento_nota = f"🎟️ <b>Cupón aplicado:</b> <code>{_esc_html(codigo_usado_str)}</code> (-${valor_desc:.2f} USD)\n"
         else:
             descuento_calculado = (precio_base * valor_desc) / 100
             precio_usd = max(0.50, precio_base - descuento_calculado)
-            texto_descuento_nota = f"🎟️ *Cupón aplicado:* `{codigo_usado_str}` (-{valor_desc}%)\n"
+            texto_descuento_nota = f"🎟️ <b>Cupón aplicado:</b> <code>{_esc_html(codigo_usado_str)}</code> (-{_esc_html(valor_desc)}%)\n"
 
     try:
         sheet = conectar_sheets()
@@ -169,32 +189,34 @@ def iniciar_proceso_pago_con_descuento(chat_id, str_chat_id, nombre, username, s
     aviso_stock = ""
     if sin_stock:
         aviso_stock = (
-            "⏳ *NOTA DE DISPONIBILIDAD:* Nuestras cuentas de entrega inmediata para "
-            f"*{servicio_elegido}* están al 100% en este instante, pero puedes realizar tu pago "
-            "para asegurar **prioridad #1** en la asignación de nuestra próxima cuenta.\n\n"
+            "⏳ <b>NOTA DE DISPONIBILIDAD:</b> Nuestras cuentas de entrega inmediata para "
+            f"<b>{_esc_html(servicio_elegido)}</b> están al 100% en este instante, pero puedes realizar tu pago "
+            "para asegurar <b>prioridad #1</b> en la asignación de nuestra próxima cuenta.\n\n"
         )
     
     from config_y_estado import PAGO_MOVIL_BANCO, PAGO_MOVIL_CEDULA, PAGO_MOVIL_TELEFONO
     mensaje = (
-        f"💳 *DATOS DE PAGO — {servicio_elegido.upper()}*\n\n"
+        f"💳 <b>DATOS DE PAGO — {_esc_html(servicio_elegido.upper())}</b>\n\n"
         f"{aviso_stock}"
         f"{texto_descuento_nota}"
-        f"💵 *Monto a Pagar:* `{precio_usd:.2f} USDT`\n"
-        f"📈 *Tasa del día:* `{tasa_usdt} Bs`\n"
-        f"💰 *Total en Bolívares:* `{monto_bs} Bs`\n\n"
-        f"📲 *Datos de Pago Móvil (Toca para copiar):*\n"
-        f"• *Banco:* {PAGO_MOVIL_BANCO}\n"
-        f"• *Cédula:* `{PAGO_MOVIL_CEDULA}`\n"
-        f"• *Teléfono:* `{PAGO_MOVIL_TELEFONO}`\n\n"
-        f"━━━━━━━━━━━━━━━━━━━━━\n"
-        f"📸 *PASO FINAL:* Realiza el pago y **envía tu captura o referencia por este mismo chat**."
+        f"💵 <b>Monto a Pagar:</b> <code>{precio_usd:.2f} USDT</code>\n"
+        f"📈 <b>Tasa del día:</b> <code>{_esc_html(tasa_usdt)} Bs</code>\n"
+        f"💰 <b>Total en Bolívares:</b> <code>{_esc_html(monto_bs)} Bs</code>\n\n"
+        f"📲 <b>Datos de Pago Móvil (Toca para copiar):</b>\n"
+        f"• <b>Banco:</b> {_esc_html(PAGO_MOVIL_BANCO)}\n"
+        f"• <b>Cédula:</b> <code>{_esc_html(PAGO_MOVIL_CEDULA)}</code>\n"
+        f"• <b>Teléfono:</b> <code>{_esc_html(PAGO_MOVIL_TELEFONO)}</code>\n\n"
+        "⚡ <b>Entrega INMEDIATA</b> después de verificación del pago\n"
+        "🛡️ <b>Garantía por 30 días</b> • Recibirás tu correo, perfil y PIN aquí mismo\n\n"
+        "━━━━━━━━━━━━━━━━━━━━━\n"
+        "📸 <b>PASO FINAL:</b> Realiza el pago y <b>envía tu captura o referencia por este mismo chat</b>."
     )
     
     teclado_pago_botones = []
     if not cupon_aplicado and existen_cupones_activos():
         teclado_pago_botones.append([{"text": "🎟️ ¿Tienes un cupón? Canjéalo aquí", "callback_data": f"usar_cupon_{row_idx_target}"}])
     
-    teclado_pago_botones.append([{"text": "💬 Soporte Técnico (Solo dudas)", "url": url_whatsapp_soporte}])
+    teclado_pago_botones.append([{"text": "💬 ¿Dudas antes de pagar? Soporte", "url": url_whatsapp_soporte}])
     teclado_pago_botones.append([{"text": "🔙 Cancelar y Volver", "callback_data": "menu_principal"}])
 
     teclado_pago = {"inline_keyboard": teclado_pago_botones}
@@ -220,15 +242,15 @@ def notificar_pago_efectivo(chat_id, str_chat_id, nombre, username, row_idx_targ
         aviso_stock = ""
         if "pendiente de stock" in str(cuenta_asignada).lower():
             aviso_stock = (
-                "\n⏳ *Nota de Disponibilidad:* Nuestras cuentas inmediatas están llenas, "
-                "pero al entregar tu pago quedas asegurado con **prioridad #1** en la asignación.\n"
+                "\n⏳ <b>Nota de Disponibilidad:</b> Nuestras cuentas inmediatas están llenas, "
+                "pero al entregar tu pago quedas asegurado con <b>prioridad #1</b> en la asignación.\n"
             )
 
         mensaje_cliente = (
-            "💵 *PAGO EN EFECTIVO REGISTRADO*\n\n"
-            f"• *Operación:* {detalle_operacion}\n"
-            f"• *Servicio:* {servicio_elegido} ({perfil_asignado})\n"
-            f"• *Monto a cancelar:* `${precio_usd:.2f} USD`\n"
+            "💵 <b>PAGO EN EFECTIVO REGISTRADO</b>\n\n"
+            f"• <b>Operación:</b> {_esc_html(detalle_operacion)}\n"
+            f"• <b>Servicio:</b> {_esc_html(servicio_elegido)} ({_esc_html(perfil_asignado)})\n"
+            f"• <b>Monto a cancelar:</b> <code>${precio_usd:.2f} USD</code>\n"
             f"{aviso_stock}\n"
             "👤 Entrega el efectivo al encargado del local para que proceda a verificar y activar tu cuenta."
         )
@@ -238,14 +260,15 @@ def notificar_pago_efectivo(chat_id, str_chat_id, nombre, username, row_idx_targ
             enviar_cb(chat_id, mensaje_cliente, get_back_keyboard())
 
         if ADMIN_ID:
+            usuario_txt = f" (@{_esc_html(username)})" if username else ""
             texto_admin = (
-                "🔔 *¡NUEVO PAGO EN EFECTIVO REPORTADO!* 🔔\n\n"
-                f"• *Cliente:* {nombre} (@{username})\n"
-                f"• *Telegram ID:* `{str_chat_id}`\n"
-                f"• *Tipo:* {detalle_operacion}\n"
-                f"• *Servicio:* {servicio_elegido} ({perfil_asignado})\n"
-                f"• *Correo/Cuenta:* {cuenta_asignada}\n"
-                f"• *Monto esperado:* `${precio_usd:.2f} USD`"
+                "🔔 <b>¡NUEVO PAGO EN EFECTIVO REPORTADO!</b> 🔔\n\n"
+                f"• <b>Cliente:</b> {_esc_html(nombre)}{usuario_txt}\n"
+                f"• <b>Telegram ID:</b> <code>{_esc_html(str_chat_id)}</code>\n"
+                f"• <b>Tipo:</b> {_esc_html(detalle_operacion)}\n"
+                f"• <b>Servicio:</b> {_esc_html(servicio_elegido)} ({_esc_html(perfil_asignado)})\n"
+                f"• <b>Correo/Cuenta:</b> <code>{_esc_html(cuenta_asignada)}</code>\n"
+                f"• <b>Monto esperado:</b> <code>${precio_usd:.2f} USD</code>"
             )
             teclado_admin = {
                 "inline_keyboard": [
@@ -279,17 +302,18 @@ def procesar_texto_reporte(chat_id, texto, nombre, username, enviar_cb, str_chat
     total_bs = info_pago.get("total_bs", 0.0)
 
     if ADMIN_ID:
+        usuario_txt = f" (@{_esc_html(username)})" if username else ""
         texto_admin = (
-            "🔔 *¡NUEVO REPORTE DE PAGO (TEXTO/REFERENCIA)!* 🔔\n\n"
-            f"• *Cliente:* {nombre} (@{username})\n"
-            f"• *Telegram ID:* `{str_chat_id}`\n"
-            f"• *Servicio:* {servicio_asociado} ({pantalla_asociada})\n"
-            f"• *Cuenta/Correo:* {cuenta_asociada}\n"
-            f"• *Referencia/Detalle:* `{texto}`\n\n"
-            f"🎟️ *Cupón utilizado:* `{cupon_txt}`\n"
-            f"💵 *Monto en USD:* `${monto_usd:.2f} USDT`\n"
-            f"📈 *Tasa aplicada:* `{tasa_bs} Bs`\n"
-            f"💰 *Total exacto a transferir:* `{total_bs} Bs`"
+            "🔔 <b>¡NUEVO REPORTE DE PAGO (TEXTO/REFERENCIA)!</b> 🔔\n\n"
+            f"• <b>Cliente:</b> {_esc_html(nombre)}{usuario_txt}\n"
+            f"• <b>Telegram ID:</b> <code>{_esc_html(str_chat_id)}</code>\n"
+            f"• <b>Servicio:</b> {_esc_html(servicio_asociado)} ({_esc_html(pantalla_asociada)})\n"
+            f"• <b>Cuenta/Correo:</b> <code>{_esc_html(cuenta_asociada)}</code>\n"
+            f"• <b>Referencia/Detalle:</b> <code>{_esc_html(texto)}</code>\n\n"
+            f"🎟️ <b>Cupón utilizado:</b> <code>{_esc_html(cupon_txt)}</code>\n"
+            f"💵 <b>Monto en USD:</b> <code>${monto_usd:.2f} USDT</code>\n"
+            f"📈 <b>Tasa aplicada:</b> <code>{_esc_html(tasa_bs)} Bs</code>\n"
+            f"💰 <b>Total exacto a transferir:</b> <code>{_esc_html(total_bs)} Bs</code>"
         )
         
         teclado_admin = {
@@ -300,4 +324,8 @@ def procesar_texto_reporte(chat_id, texto, nombre, username, enviar_cb, str_chat
         }
         enviar_cb(int(ADMIN_ID), texto_admin, teclado_admin)
 
-    enviar_cb(chat_id, "✅ Reporte enviado con éxito al administrador. En breve verificaremos tu referencia.", get_main_menu_keyboard())
+    enviar_cb(
+        chat_id,
+        "✅ <b>Reporte enviado con éxito al administrador.</b>\n\nEn breve verificaremos tu referencia.",
+        get_main_menu_keyboard()
+    )
