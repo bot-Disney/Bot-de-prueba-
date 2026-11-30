@@ -6,8 +6,8 @@ def get_main_menu_keyboard():
     return {
         "inline_keyboard": [
             [{"text": "📲 Ver mis datos / pantallas", "callback_data": "ver_datos"}],
-            [{"text": "🔑 Solicitar Código", "callback_data": "obtener_codigo"}],
-            [{"text": "🔄 Renovar (+30 días)", "callback_data": "renovar_suscripcion"}, {"text": "🛒 Comprar Pantalla", "callback_data": "comprar_extra"}],
+            [{"text": "🛒 Comprar Pantalla", "callback_data": "comprar_extra"}],
+            [{"text": "🔄 Renovar (+30 días)", "callback_data": "renovar_suscripcion"}, {"text": "🔑 Solicitar Código", "callback_data": "obtener_codigo"}],
             [{"text": "💬 Soporte / Pagos", "callback_data": "soporte"}]
         ]
     }
